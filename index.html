@@ -1,0 +1,169 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Бытовой дневник</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <meta name="theme-color" content="#2b6cb0">
+    <link rel="stylesheet" href="style.css?v=20261203065709">
+</head>
+
+<body>
+    <div id="alert-bar" class="alert-bar hidden">
+        <span id="alert-text"></span>
+        <div class="alert-actions">
+            <button id="btn-snooze" class="btn-ghost">Отложить</button>
+            <button type="button" id="btn-postpone" class="btn-secondary" title="Перенести на завтра">+1 д.</button>
+            <button id="btn-done" class="btn-primary">Выполнено</button>
+        </div>
+    </div>
+    <header>
+        <div class="header-left">
+            <h1>🏠 Бытовой дневник</h1>
+            <div class="tz-note" id="local-clock">Загрузка времени...</div>
+        </div>
+        <div id="auth-box" class="auth-box">
+            <button id="btn-login" class="btn-ghost">Войти через Google</button>
+        </div>
+    </header>
+    <main>
+        <section class="card">
+            <h2>Задачи</h2>
+            <div id="tasks-list" class="tasks"></div>
+        </section>
+        <section class="card">
+            <h2>Добавить задачу</h2>
+            <form id="add-form">
+                <label>Название
+                    <input name="title" required placeholder="Напр. Заменить магистральный фильтр">
+                </label>
+                <label>Заметка
+                    <input name="note" placeholder="Необязательно">
+                </label>
+                <label>Повторять каждые
+                    <span class="row">
+                        <input name="interval_value" type="number" min="1" value="3" required>
+                        <select name="interval_unit">
+                            <option value="days">дн.</option>
+                            <option value="weeks">нед.</option>
+                            <option value="months" selected>мес.</option>
+                            <option value="once">без повтора (разовая)</option>
+                        </select>
+                    </span>
+                </label>
+                <label>Первое напоминание (дата)
+                    <input name="first_due" type="date">
+                </label>
+                <button type="submit" class="btn-primary">Добавить</button>
+            </form>
+        </section>
+        <section class="card">
+            <h2>Настройки</h2>
+            <form id="settings-form">
+                <label class="row">
+                    <input type="checkbox" name="notif_enabled"> Системные уведомления
+                </label>
+                <label>Повтор уведомления, мин
+                    <input name="repeat_minutes" type="number" min="1" max="1440" value="5">
+                </label>
+                <label class="row">
+                    <input type="checkbox" name="quiet_enabled"> Тихие часы
+                </label>
+                <label>С
+                    <input name="quiet_from" type="time" value="22:00">
+                </label>
+                <label>До
+                    <input name="quiet_to" type="time" value="08:00">
+                </label>
+                <button type="submit" class="btn-primary">Сохранить</button>
+                <div id="settings-status" class="muted"></div>
+            </form>
+            <button id="btn-notif-perm" class="btn-ghost">Разрешить системные уведомления</button>
+
+            <hr style="margin: 16px 0; border: none; border-top: 1px solid #e2e8f0;">
+            <h3 style="font-size: 14px; margin-bottom: 10px;">Синхронизация с календарем</h3>
+            <label>GitHub Token
+                <input type="password" id="gh-token" placeholder="ghp_...">
+            </label>
+            <label>Ссылка на календарь (GitHub Pages)
+                <input type="url" id="cal-url" placeholder="https://...">
+            </label>
+            <button id="btn-sync-cal" class="btn-primary">Обновить календарь на GitHub</button>
+            <div id="sync-status" class="muted" style="margin-top: 8px;"></div>
+        </section>
+        <section class="card">
+            <h2>Журнал</h2>
+            <div id="log-list" class="log"></div>
+        </section>
+    </main>
+    <div id="snooze-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h3>Отложить напоминание</h3>
+            <p id="snooze-task-title" style="font-size: 14px; color: #4a5568; margin-bottom: 16px;"></p>
+            <div class="snooze-options">
+                <button class="btn-ghost" onclick="confirmSnooze(5)">5 минут</button>
+                <button class="btn-ghost" onclick="confirmSnooze(15)">15 минут</button>
+                <button class="btn-ghost" onclick="confirmSnooze(30)">30 минут</button>
+                <button class="btn-ghost" onclick="confirmSnooze(60)">1 час</button>
+                <button class="btn-ghost" onclick="confirmSnooze(180)">3 часа</button>
+                <button class="btn-ghost" onclick="confirmSnooze(1440)">1 день</button>
+            </div>
+            <button class="btn-primary" style="width: 100%; margin-top: 16px;"
+                onclick="closeSnoozeModal()">Отмена</button>
+        </div>
+    </div>
+
+    <div id="edit-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h3>Редактировать задачу</h3>
+            <form id="edit-form">
+                <input type="hidden" name="edit_id">
+                <label>Название
+                    <input name="edit_title" required>
+                </label>
+                <label>Заметка
+                    <input name="edit_note">
+                </label>
+                <label>Повторять каждые
+                    <span class="row">
+                        <input name="edit_interval_value" type="number" min="1" required>
+                        <select name="edit_interval_unit">
+                            <option value="days">дн.</option>
+                            <option value="weeks">нед.</option>
+                            <option value="months">мес.</option>
+                            <option value="once">без повтора (разовая)</option>
+                        </select>
+                    </span>
+                </label>
+                <label>Следующая дата
+                    <input name="edit_next_due" type="date" required>
+                </label>
+                <div style="display: flex; gap: 10px; margin-top: 16px;">
+                    <button type="submit" class="btn-primary" style="flex: 1;">Сохранить</button>
+                    <button type="button" class="btn-ghost" style="flex: 1;" onclick="closeEditModal()">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script type="module" src="firebase-sync.js"></script>
+    <script type="module" src="auth-ui.js"></script>
+    <script src="app.js?v=20261203065709"></script>
+</body>
+
+</html>
+
+
+
+
+
+
+
+
+
+
+
+

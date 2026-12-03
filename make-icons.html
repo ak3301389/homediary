@@ -1,0 +1,46 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+  <meta charset="utf-8">
+  <title>Генератор иконок</title>
+  <style>
+    body {
+      font-family: system-ui;
+      padding: 24px
+    }
+
+    img {
+      border: 1px solid #ccc;
+      margin: 8px
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Иконки PWA</h1>
+  <p>Сгенерируй PNG из <code>icon.svg</code> и сохрани рядом с проектом.</p>
+  <img id="preview" width="128" src="icon.svg" alt="">
+  <div>
+    <button onclick="download(192)">Скачать icon-192.png</button>
+    <button onclick="download(512)">Скачать icon-512.png</button>
+  </div>
+  <script>
+    function download(size) {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = c.height = size;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, size, size);
+        const a = document.createElement("a");
+        a.download = "icon-" + size + ".png";
+        a.href = c.toDataURL("image/png");
+        a.click();
+      };
+      img.src = "icon.svg";
+    }
+  </script>
+</body>
+
+</html>

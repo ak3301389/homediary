@@ -1,0 +1,46 @@
+{
+    "hosting": {
+        "public": ".",
+        "predeploy": "node -e \"require(\\'fs\\').writeFileSync(\\'sw.js\\',require(\\'fs\\').readFileSync(\\'sw.js\\',\\'utf8\\').split(String.fromCharCode(10)).map(function(line,i){return i?line:String.fromCharCode(65279)+\\'const CACHE \\'+String.fromCharCode(61)+\\' \\'+String.fromCharCode(39)+\\'home-tasks-\\'+Date.now()+String.fromCharCode(39)+String.fromCharCode(59)}).join(String.fromCharCode(10)))\"",
+        "ignore": [
+            "firebase.json",
+            "**/.*",
+            "**/node_modules/**",
+            "*.bat",
+            "*.ps1",
+            "*.py",
+            "*.txt",
+            "*.md",
+            "make-icons.html"
+        ],
+        "headers": [
+            {
+                "source": "**/*.@(css|js|png|svg|mp3|ico)",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "public, max-age=31536000, immutable"
+                    }
+                ]
+            },
+            {
+                "source": "**/*.@(html|json)",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "no-cache, no-store, must-revalidate"
+                    }
+                ]
+            },
+            {
+                "source": "sw.js",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "no-cache, no-store, must-revalidate"
+                    }
+                ]
+            }
+        ]
+    }
+}
