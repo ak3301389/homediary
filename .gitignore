@@ -1,2 +1,10 @@
 
+node_modules/
+dist/
 .firebase/
+www/
+
+# локальные логи сборки (build/gradle-build.log и т.п.)
+build/*.log
+
+

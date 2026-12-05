@@ -1,3 +1,20 @@
+// Версия и дата сборки. Формат намеренно простой и однострочный —
+// релиз-скрипт обновляет их регуляркой: const APP_VERSION = "x.y.z";
+const APP_VERSION = "1.0.0";
+const APP_BUILD_DATE = "05.12.2026";
+// Сколько миллисекунд после возврата из шторки/фона глушим клики,
+// чтобы первое касание не «провалилось» сквозь восстанавливающийся WebView.
+const RESUME_GUARD_MS = 500;
+
+// Среда запуска. Electron-обёртка (main.js) поднимает локальный сервер строго
+// на 127.0.0.1:45823, Android — Capacitor WebView. От этого зависит, как
+// показывать уведомления (нативный тост /api/notify) и как искать обновления.
+const IS_ELECTRON = location.hostname === "127.0.0.1" && location.port === "45823";
+const IS_ANDROID = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+// GitHub-репозиторий релизов: из него Android берёт APK последнего релиза.
+const RELEASES_REPO = "ak3301389/homediary";
+
 const TZ_OFFSET_HOURS = 10;
 const LS_TASKS = "home_tasks_v1";
 const LS_LOG = "home_log_v1";
@@ -261,6 +278,10 @@ function escapeHtml(s) {
 
 function renderLog() {
   const box = document.getElementById("log-list");
+  // Пилюля-счётчик в заголовке спойлера показывает полное число записей
+  // журнала, даже если в списке отрисованы только последние 100.
+  const badge = document.getElementById("log-count-badge");
+  if (badge) badge.textContent = String(log.length);
   box.innerHTML = "";
   if (!log.length) {
     box.innerHTML = `<div class="muted">Журнал пуст.</div>`;
@@ -274,13 +295,77 @@ function renderLog() {
   }
 }
 
+// Тумблер «Системные уведомления» показывает РЕАЛЬНОЕ разрешение браузера/
+// WebView: снять выданное разрешение из JS нельзя, поэтому единственный
+// честный источник состояния — Notification.permission.
+function updateNotifPermToggleState() {
+  const toggle = document.getElementById("notif_perm_toggle");
+  if (!toggle) return;
+  toggle.checked = ("Notification" in window) && Notification.permission === "granted";
+}
+
+// Зависимые поля настроек: пока выключены «Напоминания» / «Тихие часы»,
+// соответствующие блоки гасим классом .is-disabled и блокируем контролы.
+function syncSettingsDisabledState() {
+  const notifEnabled = document.getElementById("notif_enabled");
+  const repeatInput = document.getElementById("repeat_minutes");
+  const permToggle = document.getElementById("notif_perm_toggle");
+  const notifDependent = document.getElementById("notif-dependent");
+  const notifOn = !!(notifEnabled && notifEnabled.checked);
+  if (repeatInput) repeatInput.disabled = !notifOn;
+  if (permToggle) permToggle.disabled = !notifOn;
+  if (notifDependent) notifDependent.classList.toggle("is-disabled", !notifOn);
+
+  const quietEnabled = document.getElementById("quiet_enabled");
+  const quietDependent = document.getElementById("quiet-dependent");
+  const quietOn = !!(quietEnabled && quietEnabled.checked);
+  for (const id of ["quiet_from_h", "quiet_from_m", "quiet_to_h", "quiet_to_m"]) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !quietOn;
+  }
+  if (quietDependent) quietDependent.classList.toggle("is-disabled", !quietOn);
+}
+
+// "22:00" -> ["22", "00"]. Невалидное значение схлопываем в 00:00,
+// чтобы селекторы не оставались в «пустом» состоянии.
+function parseTimeParts(value) {
+  const parts = String(value || "").split(":");
+  const h = Math.min(23, Math.max(0, parseInt(parts[0], 10) || 0));
+  const m = Math.min(59, Math.max(0, parseInt(parts[1], 10) || 0));
+  return [String(h).padStart(2, "0"), String(m).padStart(2, "0")];
+}
+
+// Значение из настроек -> пара листающихся селекторов #quiet_<prefix>_h/_m.
+function applyQuietTimeToSelects(prefix, value) {
+  const [h, m] = parseTimeParts(value);
+  const hours = document.getElementById(`quiet_${prefix}_h`);
+  const minutes = document.getElementById(`quiet_${prefix}_m`);
+  if (hours) hours.value = h;
+  if (minutes) minutes.value = m;
+}
+
+// Селекторы -> скрытый input #quiet_from / #quiet_to, который читает submit формы.
+function syncQuietTimeToHidden(prefix) {
+  const hours = document.getElementById(`quiet_${prefix}_h`);
+  const minutes = document.getElementById(`quiet_${prefix}_m`);
+  const hidden = document.getElementById(`quiet_${prefix}`);
+  if (!hidden) return;
+  hidden.value = `${hours ? hours.value : "00"}:${minutes ? minutes.value : "00"}`;
+}
+
 function renderSettings() {
   const f = document.getElementById("settings-form");
+  if (!f) return;
   f.notif_enabled.checked = !!settings.notif_enabled;
   f.repeat_minutes.value = settings.repeat_minutes;
   f.quiet_enabled.checked = !!settings.quiet_enabled;
   f.quiet_from.value = settings.quiet_from;
   f.quiet_to.value = settings.quiet_to;
+  // Капсульные селекторы времени — визуальная часть тех же quiet_from/quiet_to.
+  applyQuietTimeToSelects("from", settings.quiet_from);
+  applyQuietTimeToSelects("to", settings.quiet_to);
+  updateNotifPermToggleState();
+  syncSettingsDisabledState();
 }
 
 function markDone(id) {
@@ -401,8 +486,21 @@ function inQuietHours() {
 
 function notify(title, body) {
   if (!settings.notif_enabled) return;
-  if (Notification.permission !== "granted") return;
   if (inQuietHours()) return;
+
+  // Android: системное уведомление показывает нативный плагин AndroidUpdater
+  // (канал IMPORTANCE_HIGH со звуком и вибрацией). Web Notifications в WebView
+  // зависят от разрешения POST_NOTIFICATIONS, которое веб-API не отражает,
+  // поэтому проверку Notification.permission для Android пропускаем.
+  if (IS_ANDROID) {
+    const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AndroidUpdater;
+    if (plugin && typeof plugin.showNotification === "function") {
+      plugin.showNotification({ title, body }).catch(() => { });
+      return;
+    }
+  }
+
+  if (Notification.permission !== "granted") return;
 
   try {
     const audio = new Audio("notification.mp3");
@@ -412,6 +510,18 @@ function notify(title, body) {
     });
 
     new Notification(title, { body, icon: "icon-192.png", tag: "home-task" });
+
+    // В Electron дополнительно просим main.js показать нативный тост Windows:
+    // он привязан к appId, живёт в системном центре уведомлений и не зависит
+    // от разрешений WebView. Звук при этом играет сам app.js (notification.mp3),
+    // поэтому тост в main.js создаётся с silent: true.
+    if (IS_ELECTRON) {
+      fetch("/api/notify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, body }),
+      }).catch(() => { });
+    }
   } catch (e) { }
 }
 let tickTimer = null;
@@ -484,6 +594,7 @@ document.getElementById("add-form").addEventListener("submit", (e) => {
   scheduleCalendarSync();
   f.reset();
   syncIntervalInputVisibility(f.interval_value, f.interval_unit.value);
+  closeAddModal();
   renderAll();
 });
 
@@ -506,21 +617,128 @@ document.getElementById("settings-form").addEventListener("submit", (e) => {
   scheduleTick();
 });
 
-document.getElementById("btn-notif-perm").addEventListener("click", async () => {
-  if (!("Notification" in window)) {
-    alert("Браузер не поддерживает уведомления.");
+// ---------------------------------------------------------------------------
+//  Модалки «Новая задача» и «Настройки»
+//    Открытие/закрытие по кнопкам, клику по оверлею и Escape.
+// ---------------------------------------------------------------------------
+const addModalEl = document.getElementById("add-modal");
+const settingsModalEl = document.getElementById("settings-modal");
+
+function openAddModal() {
+  const form = document.getElementById("add-form");
+  // Дата первого напоминания по умолчанию — сегодня по Владивостоку.
+  if (form && form.first_due && !form.first_due.value) {
+    form.first_due.value = vladToIsoDate(nowVlad());
+  }
+  if (addModalEl) addModalEl.classList.remove("hidden");
+}
+
+function closeAddModal() {
+  if (addModalEl) addModalEl.classList.add("hidden");
+}
+
+function openSettingsModal() {
+  // При открытии подтягиваем настройки из памяти, статус разрешения
+  // уведомлений и блокировку зависимых полей.
+  renderSettings();
+  if (settingsModalEl) settingsModalEl.classList.remove("hidden");
+}
+
+function closeSettingsModal() {
+  if (settingsModalEl) settingsModalEl.classList.add("hidden");
+  const status = document.getElementById("settings-status");
+  if (status) status.textContent = "";
+}
+
+const btnOpenAdd = document.getElementById("btn-open-add");
+if (btnOpenAdd) btnOpenAdd.addEventListener("click", openAddModal);
+const btnCloseAdd = document.getElementById("btn-close-add");
+if (btnCloseAdd) btnCloseAdd.addEventListener("click", closeAddModal);
+if (addModalEl) {
+  addModalEl.addEventListener("click", (e) => {
+    if (e.target === addModalEl) closeAddModal();
+  });
+}
+
+const btnOpenSettings = document.getElementById("btn-open-settings");
+if (btnOpenSettings) btnOpenSettings.addEventListener("click", openSettingsModal);
+const btnCloseSettings = document.getElementById("btn-close-settings");
+if (btnCloseSettings) btnCloseSettings.addEventListener("click", closeSettingsModal);
+if (settingsModalEl) {
+  settingsModalEl.addEventListener("click", (e) => {
+    if (e.target === settingsModalEl) closeSettingsModal();
+  });
+}
+
+// Escape закрывает верхнюю открытую модалку (сначала «Новую задачу»).
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" && e.key !== "Esc") return;
+  if (addModalEl && !addModalEl.classList.contains("hidden")) {
+    closeAddModal();
     return;
   }
-  const p = await Notification.requestPermission();
-  if (p === "granted") {
-    settings.notif_enabled = true;
-    persistAll();
-    renderSettings();
-    alert("Системные уведомления разрешены.");
-  } else {
-    alert("Разрешение не выдано.");
-  }
+  if (settingsModalEl && !settingsModalEl.classList.contains("hidden")) closeSettingsModal();
 });
+
+// Зависимые блоки настроек переключаются сразу по изменению тумблеров.
+const notifEnabledEl = document.getElementById("notif_enabled");
+if (notifEnabledEl) notifEnabledEl.addEventListener("change", syncSettingsDisabledState);
+const quietEnabledEl = document.getElementById("quiet_enabled");
+if (quietEnabledEl) quietEnabledEl.addEventListener("change", syncSettingsDisabledState);
+
+// Листающиеся селекторы времени синхронизируются со скрытыми quiet_from/quiet_to.
+for (const prefix of ["from", "to"]) {
+  for (const part of ["h", "m"]) {
+    const sel = document.getElementById(`quiet_${prefix}_${part}`);
+    if (sel) sel.addEventListener("change", () => syncQuietTimeToHidden(prefix));
+  }
+}
+
+// Тумблер «Системные уведомления»: включение запрашивает разрешение
+// (Android — нативный диалог через AndroidUpdater, браузер — Notification API),
+// после ответа тумблер отражает фактическое состояние.
+const notifPermToggleEl = document.getElementById("notif_perm_toggle");
+if (notifPermToggleEl) {
+  notifPermToggleEl.addEventListener("change", async (e) => {
+    const toggle = e.target;
+    const status = document.getElementById("settings-status");
+    // Снять выданное разрешение из JS нельзя: тумблер просто вернётся
+    // к реальному состоянию при следующем открытии настроек.
+    if (!toggle.checked) return;
+    toggle.disabled = true;
+    let granted = false;
+    try {
+      if (IS_ANDROID) {
+        const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AndroidUpdater;
+        if (plugin && typeof plugin.requestNotificationPermission === "function") {
+          await plugin.requestNotificationPermission();
+          granted = true;
+        }
+      }
+      if (!granted) {
+        if (!("Notification" in window)) {
+          if (status) status.textContent = "Браузер не поддерживает уведомления.";
+          toggle.checked = false;
+          return;
+        }
+        granted = (await Notification.requestPermission()) === "granted";
+      }
+    } catch (err) {
+      if (status) status.textContent = `Не удалось запросить разрешение: ${err.message}`;
+      toggle.checked = false;
+      return;
+    } finally {
+      toggle.disabled = false;
+      syncSettingsDisabledState();
+    }
+    toggle.checked = granted;
+    if (status) {
+      status.textContent = granted
+        ? "Системные уведомления разрешены."
+        : "Разрешение не выдано.";
+    }
+  });
+}
 
 document.getElementById("tasks-list").addEventListener("click", (e) => {
   const doneId = e.target.getAttribute("data-done");
@@ -653,6 +871,347 @@ function registerSW() {
   }
 }
 
+// Платформа: внутри Capacitor (Android WebView) включаем «нативный» режим.
+// Класс is-android даёт шапке и баннеру отступ под системную шторку.
+function initPlatformClass() {
+  const cap = window.Capacitor;
+  const isNative = !!(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+  if (isNative) document.body.classList.add("is-android");
+}
+
+// Версия сборки в самом низу карточки «Настройки».
+function renderAppVersion() {
+  const el = document.getElementById("app-version-info");
+  if (el) el.textContent = `Версия ${APP_VERSION} (${APP_BUILD_DATE})`;
+}
+
+// ---------------------------------------------------------------------------
+//  Проверка обновлений
+//    Electron — main.js уже содержит electron-updater, поэтому фронт только
+//    дёргает /api/update/check, читает прогресс из /api/update/status и
+//    запускает /api/update/download; установку (quitAndInstall) делает main.js.
+//    Android  — последний релиз GitHub + нативный мост AndroidUpdater.
+// ---------------------------------------------------------------------------
+let updatePollTimer = null;
+
+function setUpdateStatusText(text, tone) {
+  const el = document.getElementById("update-status");
+  if (!el) return;
+  el.textContent = text || "";
+  el.style.color = tone === "error" ? "#c53030" : tone === "ok" ? "#2f855a" : "";
+}
+
+// Числовые части версии: "v1.2.3-beta" -> [1, 2, 3, 0].
+function versionParts(value) {
+  return String(value || "")
+    .replace(/^v/i, "")
+    .split(/[.\-+]/)
+    .map(part => parseInt(part, 10) || 0);
+}
+
+function isNewerVersion(candidate, current) {
+  const a = versionParts(candidate);
+  const b = versionParts(current);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const left = a[i] || 0;
+    const right = b[i] || 0;
+    if (left !== right) return left > right;
+  }
+  return false;
+}
+
+function stopUpdatePolling() {
+  if (updatePollTimer) {
+    clearInterval(updatePollTimer);
+    updatePollTimer = null;
+  }
+}
+
+async function readUpdateStatus() {
+  const res = await fetch("/api/update/status", { cache: "no-store" });
+  const data = await res.json();
+  return data && data.update ? data.update : null;
+}
+
+async function postUpdateAction(action) {
+  const res = await fetch(`/api/update/${action}`, { method: "POST" });
+  return await res.json();
+}
+
+// Опрос /api/update/status, пока идёт скачивание: проценты → успех/ошибка.
+function startUpdatePolling() {
+  stopUpdatePolling();
+  updatePollTimer = setInterval(async () => {
+    let st;
+    try {
+      st = await readUpdateStatus();
+    } catch {
+      return; // локальный сервер не ответил — ждём следующий тик
+    }
+    if (!st) return;
+    if (st.status === "downloading") {
+      const percent = Math.round(Number(st.progress && st.progress.percent) || 0);
+      setUpdateStatusText(`Скачивание ${st.version || ""}: ${percent}%`);
+      return;
+    }
+    if (st.status === "downloaded") {
+      stopUpdatePolling();
+      setUpdateStatusText(`Версия ${st.version || ""} скачана — приложение перезапустится для установки.`, "ok");
+      return;
+    }
+    if (st.status === "error") {
+      stopUpdatePolling();
+      setUpdateStatusText(`Ошибка обновления: ${st.error || "неизвестная"}`, "error");
+    }
+  }, 1000);
+}
+
+async function checkUpdatesElectron() {
+  setUpdateStatusText("Проверка обновлений...");
+  const check = await postUpdateAction("check");
+  const st = check && check.update;
+  if (!check || !check.ok || !st) {
+    setUpdateStatusText(`Не удалось проверить: ${(check && check.error) || "нет ответа"}`, "error");
+    return;
+  }
+  if (st.status === "unsupported") {
+    setUpdateStatusText(`Автообновление недоступно: ${st.error || "electron-updater не загружен"}`, "error");
+    return;
+  }
+  if (st.status === "error") {
+    setUpdateStatusText(`Ошибка проверки: ${st.error || "неизвестная"}`, "error");
+    return;
+  }
+  const hasUpdate = st.status === "available" || st.status === "downloading" || st.status === "downloaded";
+  if (!hasUpdate) {
+    setUpdateStatusText(`Установлена последняя версия (${APP_VERSION}).`, "ok");
+    return;
+  }
+  const version = st.version || "новее текущей";
+  if (st.status === "downloaded") {
+    setUpdateStatusText(`Версия ${version} уже скачана — установка при следующем запуске.`, "ok");
+    return;
+  }
+  if (!confirm(`Доступна версия ${version}. Скачать и установить сейчас?`)) {
+    setUpdateStatusText(`Доступна версия ${version}. Скачивание отложено.`);
+    return;
+  }
+  setUpdateStatusText(`Скачивание ${version}...`);
+  // main.js сам вызовет quitAndInstall после события update-downloaded.
+  await postUpdateAction("download");
+  startUpdatePolling();
+}
+
+// Подписка на прогресс скачивания APK (нативный плагин AndroidUpdater).
+// Слушатель создаётся один раз: Capacitor держит его до removeListener,
+// повторная подписка дала бы дублирующиеся обновления #update-status.
+let androidUpdateListener = null;
+
+async function ensureAndroidUpdateListener() {
+  if (!IS_ANDROID) return null;
+  if (androidUpdateListener) return androidUpdateListener;
+
+  const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AndroidUpdater;
+  if (!plugin || typeof plugin.addListener !== "function") return null;
+
+  androidUpdateListener = await plugin.addListener("updateProgress", (data) => {
+    const rawPercent = Number(data && data.percent);
+    const bytes = Number(data && data.bytes) || 0;
+    const total = Number(data && data.total) || 0;
+
+    // percent = -1 — сервер не отдал Content-Length, показываем объём.
+    if (!(rawPercent >= 0)) {
+      setUpdateStatusText(`Скачивание: ${(bytes / 1048576).toFixed(1)} МБ`);
+      return;
+    }
+
+    const percent = Math.round(rawPercent);
+    if (percent >= 100) {
+      setUpdateStatusText("Загрузка завершена — открываю установщик...", "ok");
+      return;
+    }
+
+    const size = total > 0 ? ` из ${(total / 1048576).toFixed(1)} МБ` : "";
+    setUpdateStatusText(`Скачивание обновления: ${percent}%${size}`);
+  });
+
+  return androidUpdateListener;
+}
+
+async function checkUpdatesAndroid() {
+  setUpdateStatusText("Проверка обновлений...");
+  const res = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases/latest`, {
+    cache: "no-store",
+    headers: { Accept: "application/vnd.github+json" },
+  });
+  if (!res.ok) {
+    setUpdateStatusText(`GitHub ответил ${res.status}`, "error");
+    return;
+  }
+  const release = await res.json();
+  const tag = release && release.tag_name;
+  if (!tag) {
+    setUpdateStatusText("Не удалось определить версию релиза.", "error");
+    return;
+  }
+  if (!isNewerVersion(tag, APP_VERSION)) {
+    setUpdateStatusText(`Установлена последняя версия (${APP_VERSION}).`, "ok");
+    return;
+  }
+  const apk = (Array.isArray(release.assets) ? release.assets : [])
+    .find(asset => typeof asset.name === "string" && asset.name.toLowerCase().endsWith(".apk"));
+  if (!apk || !apk.browser_download_url) {
+    setUpdateStatusText(`Версия ${tag} опубликована, но APK в релизе не найден.`, "error");
+    return;
+  }
+  const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AndroidUpdater;
+  if (!plugin || typeof plugin.downloadAndInstall !== "function") {
+    setUpdateStatusText("Плагин AndroidUpdater не подключён к сборке.", "error");
+    return;
+  }
+  setUpdateStatusText(`Скачивание версии ${tag}...`);
+  // Прогресс приходит событиями updateProgress от нативного плагина.
+  await ensureAndroidUpdateListener();
+  await plugin.downloadAndInstall({ url: apk.browser_download_url });
+  setUpdateStatusText(`Версия ${tag}: подтвердите установку APK.`, "ok");
+}
+
+// Браузер (обычная вкладка): механизма автоустановки нет, поэтому просто
+// сверяем версию с последним релизом GitHub и предлагаем скачать новую.
+async function checkUpdatesBrowser() {
+  setUpdateStatusText("Проверка обновлений...");
+  const res = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases/latest`, {
+    cache: "no-store",
+    headers: { Accept: "application/vnd.github+json" },
+  });
+  if (!res.ok) {
+    setUpdateStatusText(`GitHub ответил ${res.status}`, "error");
+    return;
+  }
+  const release = await res.json();
+  const tag = release && release.tag_name;
+  if (!tag) {
+    setUpdateStatusText("Не удалось определить версию релиза.", "error");
+    return;
+  }
+  if (!isNewerVersion(tag, APP_VERSION)) {
+    setUpdateStatusText(`Установлена последняя версия (${APP_VERSION}).`, "ok");
+    return;
+  }
+
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const asset = assets.find(a => typeof a.name === "string" && /\.(exe|apk)$/i.test(a.name));
+  const url = (asset && asset.browser_download_url)
+    || release.html_url
+    || `https://github.com/${RELEASES_REPO}/releases/latest`;
+
+  setUpdateStatusText(`Доступна версия ${tag} (у вас ${APP_VERSION}).`);
+  // Кнопка установки в браузере превращается в «скачать с GitHub».
+  const installBtn = document.getElementById("btn-install-update");
+  if (installBtn) {
+    installBtn.textContent = asset ? `Скачать ${asset.name}` : "Скачать с GitHub";
+    installBtn.setAttribute("data-url", url);
+    installBtn.classList.remove("hidden");
+  }
+  // Дублирующая ссылка в строке статуса — на случай, если кнопку не видно.
+  const statusEl = document.getElementById("update-status");
+  if (statusEl) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.className = "update-link";
+    link.textContent = "Открыть страницу релиза";
+    statusEl.appendChild(document.createTextNode(" "));
+    statusEl.appendChild(link);
+  }
+}
+
+// Кнопка «Проверить обновления» видна всегда: в Electron и Android она
+// запускает нативный механизм обновления, в браузере — сверку с GitHub.
+function initUpdateChecker() {
+  const btn = document.getElementById("btn-check-update");
+  if (!btn) return;
+  btn.classList.remove("hidden");
+
+  const installBtn = document.getElementById("btn-install-update");
+  if (installBtn) {
+    installBtn.addEventListener("click", () => {
+      const url = installBtn.getAttribute("data-url");
+      if (url) window.open(url, "_blank", "noopener");
+    });
+  }
+
+  btn.addEventListener("click", async () => {
+    // Сбрасываем результат прошлой проверки: ссылка «скачать» из браузера
+    // не должна висеть, если обновление уже установлено.
+    if (installBtn) {
+      installBtn.classList.add("hidden");
+      installBtn.textContent = "Скачать и установить";
+      installBtn.removeAttribute("data-url");
+    }
+    btn.disabled = true;
+    try {
+      if (IS_ELECTRON) {
+        await checkUpdatesElectron();
+      } else if (IS_ANDROID) {
+        await checkUpdatesAndroid();
+      } else {
+        await checkUpdatesBrowser();
+      }
+    } catch (e) {
+      setUpdateStatusText(`Ошибка: ${e.message}`, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+// Защита от сквозного клика при возврате из шторки: пока WebView
+// восстанавливается, первый тап может попасть в кнопку, которую
+// пользователь не выбирал. Первые RESUME_GUARD_MS после резюма глушим
+// click/pointerdown/touchstart в capture-фазе на document.
+const RESUME_GUARD_EVENTS = ["click", "pointerdown", "touchstart"];
+let resumeGuardUntil = 0;
+let resumeGuardBound = false;
+let resumeGuardTimer = null;
+
+function resumeGuardBlocker(e) {
+  if (Date.now() >= resumeGuardUntil) return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+function disarmResumeGuard() {
+  if (!resumeGuardBound) return;
+  resumeGuardBound = false;
+  resumeGuardUntil = 0;
+  resumeGuardTimer = null;
+  for (const type of RESUME_GUARD_EVENTS) {
+    document.removeEventListener(type, resumeGuardBlocker, { capture: true });
+  }
+}
+
+function armResumeGuard() {
+  resumeGuardUntil = Date.now() + RESUME_GUARD_MS;
+  if (!resumeGuardBound) {
+    resumeGuardBound = true;
+    for (const type of RESUME_GUARD_EVENTS) {
+      // passive: false обязателен — иначе preventDefault() игнорируется.
+      document.addEventListener(type, resumeGuardBlocker, { capture: true, passive: false });
+    }
+  }
+  clearTimeout(resumeGuardTimer);
+  resumeGuardTimer = setTimeout(disarmResumeGuard, RESUME_GUARD_MS + 50);
+}
+
+// Первичная отрисовка — строго из localStorage, синхронно, без ожидания
+// сети: модули firebase (firebase-sync.js, auth-ui.js) подключаются
+// отдельно и не блокируют первый экран.
+initPlatformClass();
+renderAppVersion();
+initUpdateChecker();
 renderAll();
 registerSW();
 scheduleTick();
@@ -664,10 +1223,14 @@ setInterval(updateLocalClock, 1000);
 // напоминания, не дожидаясь следующего тика.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
+    armResumeGuard();
     tick();
     renderAll();
   }
 });
+
+window.addEventListener("focus", armResumeGuard);
+window.addEventListener("pageshow", armResumeGuard);
 
 window.renderAll = renderAll;
 

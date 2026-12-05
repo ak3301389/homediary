@@ -1,3 +1,15 @@
+/* Скрываем браузерные полосы прокрутки: в WebView/мобильных браузерах
+   они выглядят как лишняя серая рамка поверх карточек. */
+html,
+body,
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -5,13 +17,13 @@
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: #f5f7fa;
+  background: #eef2f7;
   color: #1a202c;
 }
 
 header {
   padding: 16px 24px;
-  background: #2b6cb0;
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
   color: #fff;
   display: flex;
   justify-content: space-between;
@@ -74,9 +86,9 @@ main {
 
 .card {
   background: #fff;
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 16px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .06);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
 }
 
 .card h2 {
@@ -128,12 +140,12 @@ button {
 }
 
 .btn-primary {
-  background: #2b6cb0;
+  background: #2563eb;
   color: #fff;
 }
 
 .btn-primary:hover {
-  background: #2c5282;
+  background: #1d4ed8;
 }
 
 .btn-ghost {
@@ -148,20 +160,20 @@ button {
 /* Вторичная кнопка баннера: белая на красном фоне #alert-bar. */
 .btn-secondary {
   background: #fff;
-  color: #c53030;
+  color: #b91c1c;
 }
 
 .btn-secondary:hover {
-  background: #fed7d7;
+  background: #fee2e2;
 }
 
 .btn-danger {
-  background: #e53e3e;
+  background: #dc2626;
   color: #fff;
 }
 
 .btn-danger:hover {
-  background: #c53030;
+  background: #b91c1c;
 }
 
 .tasks {
@@ -181,27 +193,27 @@ button {
 }
 
 .task.ok {
-  border-color: #68d391;
-  border-left-color: #38a169;
-  background: #f0fff4;
+  border-color: #86efac;
+  border-left-color: #16a34a;
+  background: #ecfdf5;
 }
 
 .task.warn {
-  border-color: #f6e05e;
-  border-left-color: #d69e2e;
-  background: #fffff0;
+  border-color: #fbbf24;
+  border-left-color: #d97706;
+  background: #fffbeb;
 }
 
 .task.soon {
-  border-color: #f6ad55;
-  border-left-color: #dd6b20;
-  background: #fffaf0;
+  border-color: #fb923c;
+  border-left-color: #ea580c;
+  background: #fff7ed;
 }
 
 .task.overdue {
-  border-color: #fc8181;
-  border-left-color: #e53e3e;
-  background: #fff5f5;
+  border-color: #fca5a5;
+  border-left-color: #dc2626;
+  background: #fef2f2;
 }
 
 .task-info {
@@ -233,7 +245,7 @@ button {
 }
 
 .task.overdue .task-pct {
-  color: #e53e3e;
+  color: #dc2626;
 }
 
 .task-progress {
@@ -247,20 +259,20 @@ button {
 .task-progress>span {
   display: block;
   height: 100%;
-  background: #38a169;
+  background: #16a34a;
   transition: width .3s;
 }
 
 .task.warn .task-progress>span {
-  background: #d69e2e;
+  background: #d97706;
 }
 
 .task.soon .task-progress>span {
-  background: #dd6b20;
+  background: #ea580c;
 }
 
 .task.overdue .task-progress>span {
-  background: #e53e3e;
+  background: #dc2626;
 }
 
 .task-actions {
@@ -282,7 +294,7 @@ button {
 }
 
 .btn-icon.btn-done {
-  background: #2b6cb0;
+  background: #2563eb;
   color: #fff;
 }
 
@@ -292,7 +304,7 @@ button {
 }
 
 .btn-icon.btn-del {
-  background: #e53e3e;
+  background: #dc2626;
   color: #fff;
 }
 
@@ -302,7 +314,7 @@ button {
   padding: 0 6px !important;
   border-radius: 16px !important;
   background: #edf2f7;
-  color: #2b6cb0;
+  color: #2563eb;
   font-size: 11px !important;
   font-weight: 600;
   white-space: nowrap;
@@ -316,7 +328,7 @@ button {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: #e53e3e;
+  background: #dc2626;
   color: #fff;
   padding: 10px 16px;
   display: flex;
@@ -450,7 +462,11 @@ button {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  /* Плотный затемняющий слой: сквозь него не просвечивает список задач,
+     поэтому модалка читается как отдельное окно, а не как «стекло». */
+  background: rgba(6, 11, 22, 0.88);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -463,12 +479,25 @@ button {
 }
 
 .modal-content {
-  background: #fff;
+  /* Гарантированно непрозрачный фон (светлая тема приложения):
+     backdrop-filter оверлея не должен влиять на читаемость текста,
+     полей и кнопок внутри окна. */
+  background: #ffffff;
+  color: #1a202c;
+  opacity: 1;
   border-radius: 12px;
   padding: 24px;
   width: 100%;
   max-width: 360px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+}
+
+/* Поля внутри модалок — на своём непрозрачном фоне с тёмным текстом,
+   чтобы контраст не зависел от оверлея и тёмной системной темы. */
+.modal-content input,
+.modal-content select {
+  background: #ffffff;
+  color: #1a202c;
 }
 
 .modal-content h3 {
@@ -503,4 +532,489 @@ button {
 
 .task-actions {
   cursor: default;
+}
+
+/* Кнопки авторизации в шапке: «Войти через Google» + «Войти по Email». */
+.auth-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Ошибка в компактной модалке входа по Email. */
+.login-error {
+  min-height: 16px;
+  font-size: 12px;
+  color: #b91c1c;
+}
+
+.login-error:empty {
+  display: none;
+}
+
+/* Универсальный скрывающий класс: кнопка «Проверить обновления» живёт в разметке
+   скрытой, а app.js показывает её только в Electron / Android. */
+.hidden {
+  display: none !important;
+}
+
+
+/* Компактная строка версии в самом низу карточки «Настройки».
+   Значение подставляет app.js: `Версия ${APP_VERSION} (${APP_BUILD_DATE})`. */
+.app-version-info {
+  margin-top: 16px;
+  font-size: 11px;
+  color: #a0aec0;
+  text-align: center;
+}
+
+/* Android WebView / Capacitor (класс is-android ставит app.js при старте):
+   шапка и верхний баннер уходят из-под системной шторки (часы, уведомления).
+   env() на Android часто равен 0, поэтому фолбэк 28px обязателен. */
+body.is-android header,
+body.is-android .alert-bar {
+  padding-top: calc(env(safe-area-inset-top, 28px) + 12px);
+}
+
+/* Правая группа шапки: блок авторизации + кнопка настроек (⚙️).
+   Обёртка сохраняет двухколоночную шапку (justify-content: space-between)
+   и держит кнопку входа и шестерёнку в одном ряду. */
+.header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .header-right {
+    width: 100%;
+  }
+
+  /* Внутри обёртки блок авторизации больше не занимает всю строку,
+     иначе он выдавливает кнопку настроек за край экрана. */
+  .header-right .auth-box {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* ===========================================================================
+   Современный интерфейс: шапка, шестерёнка, плавающая кнопка добавления,
+   спойлер журнала, капсульные тумблеры и модалка настроек.
+   =========================================================================== */
+
+/* Объём шапки: мягкая тень отделяет градиент от светлого фона страницы. */
+header {
+  box-shadow: 0 6px 18px rgba(30, 58, 138, 0.18);
+}
+
+/* Кнопка «⚙️ Настройки» в шапке: круглая стеклянная кнопка на градиенте. */
+.btn-header-icon {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn-header-icon:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.45);
+  transform: scale(1.06);
+}
+
+.btn-header-icon:active {
+  transform: scale(0.96);
+}
+
+.btn-header-icon:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+
+/* Плавающая кнопка «+ Добавить задачу» — под правую руку.
+   bottom учитывает safe-area, чтобы на iPhone не залезать на home-индикатор. */
+.fab-add-btn {
+  position: fixed;
+  right: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  padding: 14px 20px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.38);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fab-add-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.46);
+}
+
+.fab-add-btn:active {
+  transform: scale(0.97);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.34);
+}
+
+.fab-add-btn:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.35);
+  outline-offset: 2px;
+}
+
+/* Отступ снизу, чтобы плавающая кнопка не перекрывала последнюю карточку
+   и открытый журнал. Отдельное правило после медиазапросов — иначе
+   мобильный `main { padding: 10px }` перебил бы этот отступ. */
+main {
+  padding-bottom: 96px;
+}
+
+/* Сворачиваемый журнал выполненных задач — такая же карточка, как «Задачи». */
+.log-spoiler {
+  background: #fff;
+  border-radius: 14px;
+  padding: 4px 16px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+.log-spoiler[open] {
+  padding-bottom: 14px;
+}
+
+.log-spoiler-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Убираем нативный треугольник <summary> — стрелка рисуется через ::before. */
+.log-spoiler-summary::-webkit-details-marker {
+  display: none;
+}
+
+.log-spoiler-summary::before {
+  content: "▸";
+  flex: none;
+  font-size: 12px;
+  color: #64748b;
+  transition: transform 0.2s ease;
+}
+
+.log-spoiler[open] > .log-spoiler-summary::before {
+  transform: rotate(90deg);
+}
+
+.log-spoiler-summary > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.log-spoiler-summary:hover {
+  color: #1d4ed8;
+}
+
+/* Пилюля-счётчик записей журнала. */
+.log-count-badge {
+  flex: none;
+  min-width: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #e0edff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.log-spoiler > .log {
+  padding-top: 4px;
+}
+
+/* Строка настроек: подпись слева, тумблер справа. */
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.settings-row-label {
+  font-size: 14px;
+  color: #1e293b;
+}
+
+/* Капсульный тумблер: 44×24, серый в выключенном состоянии, синий при :checked.
+   Нативный checkbox растянут на всю капсулу и прозрачен — клик работает по нему. */
+.toggle-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.toggle-switch input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  z-index: 1;
+  cursor: pointer;
+}
+
+.toggle-slider {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background 0.22s ease;
+  pointer-events: none;
+}
+
+.toggle-slider::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+  transition: transform 0.22s ease;
+}
+
+.toggle-switch input:checked + .toggle-slider {
+  background: #2563eb;
+}
+
+.toggle-switch input:checked + .toggle-slider::after {
+  transform: translateX(20px);
+}
+
+.toggle-switch input:focus-visible + .toggle-slider {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28);
+}
+
+.toggle-switch input:disabled + .toggle-slider {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Модалка настроек: шире обычных модалок и со своей прокруткой контента. */
+.modal-settings {
+  position: relative;
+  max-width: 460px;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 22px 20px;
+  border-radius: 16px;
+}
+
+.modal-settings h3 {
+  padding-right: 40px;
+}
+
+.modal-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: #eef2f7;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.modal-close-btn:hover {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+/* Плашки разделов настроек: левая цветная полоса + мягкий тонированный фон. */
+.settings-section {
+  margin-bottom: 14px;
+  padding: 14px 14px 14px 18px;
+  border-radius: 12px;
+  border-left: 4px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.settings-section h4 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.section-notif {
+  border-left-color: #2563eb;
+  background: #eff6ff;
+}
+
+.section-quiet {
+  border-left-color: #6366f1;
+  background: #eef2ff;
+}
+
+.section-calendar {
+  border-left-color: #10b981;
+  background: #ecfdf5;
+}
+
+.section-update {
+  border-left-color: #f97316;
+  background: #fff7ed;
+}
+
+/* Кнопки внутри тонированных плашек не должны наследовать «красный» стиль
+   баннера .btn-secondary — в настройках они синие. */
+.section-update .btn-secondary {
+  margin-top: 8px;
+  background: #1d4ed8;
+  color: #fff;
+}
+
+.section-update .btn-secondary:hover {
+  background: #1e40af;
+}
+
+/* Листающиеся селекторы времени: белая капсула, внутри — pill-селекты
+   с крупными цифрами (часы/минуты) и двоеточием между ними. */
+.settings-row.time-row {
+  margin-bottom: 8px;
+}
+
+.time-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #dbe3ee;
+}
+
+/* Селекторность выше, чем у `.modal-content select` (фон/цвет из модалки),
+   поэтому селекты времени получают свой «пилюльный» вид. */
+.time-picker .time-select {
+  width: auto;
+  min-width: 62px;
+  margin: 0;
+  padding: 6px 6px 6px 10px;
+  border: none;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #1d4ed8;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-align-last: center;
+  cursor: pointer;
+}
+
+.time-picker .time-select:hover {
+  background: #e2ebf8;
+}
+
+.time-picker .time-select:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+}
+
+.time-picker .time-select:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.time-colon {
+  font-size: 18px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+/* Визуальная блокировка неактивных блоков настроек: содержимое гаснет
+   и не принимает клики, пока родительский тумблер выключен. */
+.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+/* Строка статуса блока обновлений + ссылка на релиз GitHub. */
+#update-status {
+  margin-top: 8px;
+  min-height: 16px;
+  word-break: break-word;
+}
+
+.update-link {
+  color: #1d4ed8;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.update-link:hover {
+  color: #1e40af;
+}
+
+/* Мелкая настройка для узких экранов: кнопка не должна вылезать за край,
+   а плавающая кнопка — перекрывать контент шире, чем нужно. */
+@media (max-width: 600px) {
+  .fab-add-btn {
+    right: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 18px;
+    font-size: 14px;
+  }
+
+  .modal-settings {
+    padding: 18px 14px;
+  }
+
+  .time-picker .time-select {
+    min-width: 56px;
+    font-size: 16px;
+  }
 }

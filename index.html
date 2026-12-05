@@ -3,12 +3,12 @@
 
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Бытовой дневник</title>
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <meta name="theme-color" content="#2b6cb0">
-    <link rel="stylesheet" href="style.css?v=20261203065709">
+    <link rel="stylesheet" href="style.css?v=20261205191000">
 </head>
 
 <body>
@@ -25,8 +25,11 @@
             <h1>🏠 Бытовой дневник</h1>
             <div class="tz-note" id="local-clock">Загрузка времени...</div>
         </div>
-        <div id="auth-box" class="auth-box">
-            <button id="btn-login" class="btn-ghost">Войти через Google</button>
+        <div class="header-right">
+            <div id="auth-box" class="auth-box">
+                <button type="button" id="btn-email-login" class="btn-ghost">Войти</button>
+            </div>
+            <button type="button" id="btn-open-settings" class="btn-header-icon" title="Настройки" aria-label="Настройки">⚙️</button>
         </div>
     </header>
     <main>
@@ -34,8 +37,14 @@
             <h2>Задачи</h2>
             <div id="tasks-list" class="tasks"></div>
         </section>
-        <section class="card">
-            <h2>Добавить задачу</h2>
+
+        <details class="log-spoiler" id="log-spoiler"><summary class="log-spoiler-summary"><span>📋 Журнал выполненных задач</span><span class="log-count-badge" id="log-count-badge">0</span></summary><div id="log-list" class="log"></div></details>
+
+        <button type="button" id="btn-open-add" class="fab-add-btn" aria-label="Добавить задачу">+ Добавить задачу</button>
+    </main>
+    <div id="add-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h3>Новая задача</h3>
             <form id="add-form">
                 <label>Название
                     <input name="title" required placeholder="Напр. Заменить магистральный фильтр">
@@ -57,48 +66,260 @@
                 <label>Первое напоминание (дата)
                     <input name="first_due" type="date">
                 </label>
-                <button type="submit" class="btn-primary">Добавить</button>
+                <div class="modal-actions">
+                    <button type="submit" class="btn-primary">Добавить</button>
+                    <button type="button" id="btn-close-add" class="btn-ghost">Отмена</button>
+                </div>
             </form>
-        </section>
-        <section class="card">
-            <h2>Настройки</h2>
-            <form id="settings-form">
-                <label class="row">
-                    <input type="checkbox" name="notif_enabled"> Системные уведомления
-                </label>
-                <label>Повтор уведомления, мин
-                    <input name="repeat_minutes" type="number" min="1" max="1440" value="5">
-                </label>
-                <label class="row">
-                    <input type="checkbox" name="quiet_enabled"> Тихие часы
-                </label>
-                <label>С
-                    <input name="quiet_from" type="time" value="22:00">
-                </label>
-                <label>До
-                    <input name="quiet_to" type="time" value="08:00">
-                </label>
-                <button type="submit" class="btn-primary">Сохранить</button>
-                <div id="settings-status" class="muted"></div>
-            </form>
-            <button id="btn-notif-perm" class="btn-ghost">Разрешить системные уведомления</button>
+        </div>
+    </div>
 
-            <hr style="margin: 16px 0; border: none; border-top: 1px solid #e2e8f0;">
-            <h3 style="font-size: 14px; margin-bottom: 10px;">Синхронизация с календарем</h3>
-            <label>GitHub Token
-                <input type="password" id="gh-token" placeholder="ghp_...">
-            </label>
-            <label>Ссылка на календарь (GitHub Pages)
-                <input type="url" id="cal-url" placeholder="https://...">
-            </label>
-            <button id="btn-sync-cal" class="btn-primary">Обновить календарь на GitHub</button>
-            <div id="sync-status" class="muted" style="margin-top: 8px;"></div>
-        </section>
-        <section class="card">
-            <h2>Журнал</h2>
-            <div id="log-list" class="log"></div>
-        </section>
-    </main>
+    <div id="settings-modal" class="modal-overlay hidden">
+        <div class="modal-content modal-settings">
+            <button type="button" id="btn-close-settings" class="modal-close-btn" title="Закрыть"
+                aria-label="Закрыть">✕</button>
+            <h3>Настройки</h3>
+            <form id="settings-form">
+                <div class="settings-section section-notif">
+                    <h4>🔔 Уведомления</h4>
+                    <div class="settings-row">
+                        <span class="settings-row-label">Напоминания</span>
+                        <label class="toggle-switch"><input type="checkbox" name="notif_enabled" id="notif_enabled"><span class="toggle-slider"></span></label>
+                    </div>
+                    <div class="settings-row">
+                        <span class="settings-row-label">Системные уведомления</span>
+                        <label class="toggle-switch"><input type="checkbox" id="notif_perm_toggle"><span class="toggle-slider"></span></label>
+                    </div>
+                    <div id="notif-dependent">
+                        <label>Повтор уведомления, мин
+                            <input name="repeat_minutes" id="repeat_minutes" type="number" min="1" max="1440"
+                                value="5">
+                        </label>
+                    </div>
+                </div>
+                <div class="settings-section section-quiet">
+                    <h4>🌙 Тихие часы</h4>
+                    <div class="settings-row">
+                        <span class="settings-row-label">Тихие часы</span>
+                        <label class="toggle-switch"><input type="checkbox" name="quiet_enabled" id="quiet_enabled"><span class="toggle-slider"></span></label>
+                    </div>
+                    <div id="quiet-dependent">
+                        <input type="hidden" name="quiet_from" id="quiet_from" value="22:00">
+                        <input type="hidden" name="quiet_to" id="quiet_to" value="08:00">
+                        <div class="settings-row time-row">
+                            <span class="settings-row-label">С</span>
+                            <div class="time-picker">
+                                <select id="quiet_from_h" class="time-select" aria-label="Часы начала тихих часов">
+                                    <option value="00">00</option>
+                                    <option value="01">01</option>
+                                    <option value="02">02</option>
+                                    <option value="03">03</option>
+                                    <option value="04">04</option>
+                                    <option value="05">05</option>
+                                    <option value="06">06</option>
+                                    <option value="07">07</option>
+                                    <option value="08">08</option>
+                                    <option value="09">09</option>
+                                    <option value="10">10</option>
+                                    <option value="11">11</option>
+                                    <option value="12">12</option>
+                                    <option value="13">13</option>
+                                    <option value="14">14</option>
+                                    <option value="15">15</option>
+                                    <option value="16">16</option>
+                                    <option value="17">17</option>
+                                    <option value="18">18</option>
+                                    <option value="19">19</option>
+                                    <option value="20">20</option>
+                                    <option value="21">21</option>
+                                    <option value="22" selected>22</option>
+                                    <option value="23">23</option>
+                                </select>
+                                <span class="time-colon">:</span>
+                                <select id="quiet_from_m" class="time-select" aria-label="Минуты начала тихих часов">
+                                    <option value="00" selected>00</option>
+                                    <option value="01">01</option>
+                                    <option value="02">02</option>
+                                    <option value="03">03</option>
+                                    <option value="04">04</option>
+                                    <option value="05">05</option>
+                                    <option value="06">06</option>
+                                    <option value="07">07</option>
+                                    <option value="08">08</option>
+                                    <option value="09">09</option>
+                                    <option value="10">10</option>
+                                    <option value="11">11</option>
+                                    <option value="12">12</option>
+                                    <option value="13">13</option>
+                                    <option value="14">14</option>
+                                    <option value="15">15</option>
+                                    <option value="16">16</option>
+                                    <option value="17">17</option>
+                                    <option value="18">18</option>
+                                    <option value="19">19</option>
+                                    <option value="20">20</option>
+                                    <option value="21">21</option>
+                                    <option value="22">22</option>
+                                    <option value="23">23</option>
+                                    <option value="24">24</option>
+                                    <option value="25">25</option>
+                                    <option value="26">26</option>
+                                    <option value="27">27</option>
+                                    <option value="28">28</option>
+                                    <option value="29">29</option>
+                                    <option value="30">30</option>
+                                    <option value="31">31</option>
+                                    <option value="32">32</option>
+                                    <option value="33">33</option>
+                                    <option value="34">34</option>
+                                    <option value="35">35</option>
+                                    <option value="36">36</option>
+                                    <option value="37">37</option>
+                                    <option value="38">38</option>
+                                    <option value="39">39</option>
+                                    <option value="40">40</option>
+                                    <option value="41">41</option>
+                                    <option value="42">42</option>
+                                    <option value="43">43</option>
+                                    <option value="44">44</option>
+                                    <option value="45">45</option>
+                                    <option value="46">46</option>
+                                    <option value="47">47</option>
+                                    <option value="48">48</option>
+                                    <option value="49">49</option>
+                                    <option value="50">50</option>
+                                    <option value="51">51</option>
+                                    <option value="52">52</option>
+                                    <option value="53">53</option>
+                                    <option value="54">54</option>
+                                    <option value="55">55</option>
+                                    <option value="56">56</option>
+                                    <option value="57">57</option>
+                                    <option value="58">58</option>
+                                    <option value="59">59</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="settings-row time-row">
+                            <span class="settings-row-label">До</span>
+                            <div class="time-picker">
+                                <select id="quiet_to_h" class="time-select" aria-label="Часы окончания тихих часов">
+                                    <option value="00">00</option>
+                                    <option value="01">01</option>
+                                    <option value="02">02</option>
+                                    <option value="03">03</option>
+                                    <option value="04">04</option>
+                                    <option value="05">05</option>
+                                    <option value="06">06</option>
+                                    <option value="07">07</option>
+                                    <option value="08" selected>08</option>
+                                    <option value="09">09</option>
+                                    <option value="10">10</option>
+                                    <option value="11">11</option>
+                                    <option value="12">12</option>
+                                    <option value="13">13</option>
+                                    <option value="14">14</option>
+                                    <option value="15">15</option>
+                                    <option value="16">16</option>
+                                    <option value="17">17</option>
+                                    <option value="18">18</option>
+                                    <option value="19">19</option>
+                                    <option value="20">20</option>
+                                    <option value="21">21</option>
+                                    <option value="22">22</option>
+                                    <option value="23">23</option>
+                                </select>
+                                <span class="time-colon">:</span>
+                                <select id="quiet_to_m" class="time-select" aria-label="Минуты окончания тихих часов">
+                                    <option value="00" selected>00</option>
+                                    <option value="01">01</option>
+                                    <option value="02">02</option>
+                                    <option value="03">03</option>
+                                    <option value="04">04</option>
+                                    <option value="05">05</option>
+                                    <option value="06">06</option>
+                                    <option value="07">07</option>
+                                    <option value="08">08</option>
+                                    <option value="09">09</option>
+                                    <option value="10">10</option>
+                                    <option value="11">11</option>
+                                    <option value="12">12</option>
+                                    <option value="13">13</option>
+                                    <option value="14">14</option>
+                                    <option value="15">15</option>
+                                    <option value="16">16</option>
+                                    <option value="17">17</option>
+                                    <option value="18">18</option>
+                                    <option value="19">19</option>
+                                    <option value="20">20</option>
+                                    <option value="21">21</option>
+                                    <option value="22">22</option>
+                                    <option value="23">23</option>
+                                    <option value="24">24</option>
+                                    <option value="25">25</option>
+                                    <option value="26">26</option>
+                                    <option value="27">27</option>
+                                    <option value="28">28</option>
+                                    <option value="29">29</option>
+                                    <option value="30">30</option>
+                                    <option value="31">31</option>
+                                    <option value="32">32</option>
+                                    <option value="33">33</option>
+                                    <option value="34">34</option>
+                                    <option value="35">35</option>
+                                    <option value="36">36</option>
+                                    <option value="37">37</option>
+                                    <option value="38">38</option>
+                                    <option value="39">39</option>
+                                    <option value="40">40</option>
+                                    <option value="41">41</option>
+                                    <option value="42">42</option>
+                                    <option value="43">43</option>
+                                    <option value="44">44</option>
+                                    <option value="45">45</option>
+                                    <option value="46">46</option>
+                                    <option value="47">47</option>
+                                    <option value="48">48</option>
+                                    <option value="49">49</option>
+                                    <option value="50">50</option>
+                                    <option value="51">51</option>
+                                    <option value="52">52</option>
+                                    <option value="53">53</option>
+                                    <option value="54">54</option>
+                                    <option value="55">55</option>
+                                    <option value="56">56</option>
+                                    <option value="57">57</option>
+                                    <option value="58">58</option>
+                                    <option value="59">59</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-primary">Сохранить настройки</button>
+                    <div id="settings-status" class="muted"></div>
+                </div>
+            </form>
+            <div class="settings-section section-calendar">
+                <h4>📅 Синхронизация с календарём</h4>
+                <label>GitHub Token
+                    <input type="password" id="gh-token" placeholder="ghp_...">
+                </label>
+                <label>Ссылка на календарь (GitHub Pages)
+                    <input type="url" id="cal-url" placeholder="https://...">
+                </label>
+                <button type="button" id="btn-sync-cal" class="btn-primary">Обновить календарь на GitHub</button>
+                <div id="sync-status" class="muted" style="margin-top: 8px;"></div>
+            </div>
+            <div class="settings-section section-update">
+                <h4>🔄 Обновление приложения</h4>
+                <div class="app-version-info" id="app-version-info">Версия 1.0.0 (05.12.2026)</div>
+                <button type="button" id="btn-check-update" class="btn-secondary">Проверить обновления</button>
+                <button type="button" id="btn-install-update" class="btn-secondary hidden">Скачать и установить</button>
+                <div id="update-status" class="tz-note"></div>
+            </div>
+        </div>
+    </div>
+
     <div id="snooze-modal" class="modal-overlay hidden">
         <div class="modal-content">
             <h3>Отложить напоминание</h3>
@@ -149,9 +370,29 @@
         </div>
     </div>
 
+    <div id="login-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h3>Вход по Email</h3>
+            <form id="email-login-form">
+                <label>Email
+                    <input name="email" type="email" required autocomplete="username" placeholder="mail@example.com">
+                </label>
+                <label>Пароль
+                    <input name="password" type="password" required autocomplete="current-password"
+                        placeholder="Пароль от аккаунта Firebase">
+                </label>
+                <div id="login-error" class="login-error"></div>
+                <div style="display: flex; gap: 10px; margin-top: 16px;">
+                    <button type="submit" id="btn-login-submit" class="btn-primary" style="flex: 1;">Войти</button>
+                    <button type="button" id="btn-login-cancel" class="btn-ghost" style="flex: 1;">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script type="module" src="firebase-sync.js"></script>
     <script type="module" src="auth-ui.js"></script>
-    <script src="app.js?v=20261203065709"></script>
+    <script src="app.js?v=20261205191000"></script>
 </body>
 
 </html>

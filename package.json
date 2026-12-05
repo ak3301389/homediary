@@ -1,0 +1,74 @@
+{
+  "name": "home-diary",
+  "version": "1.0.0",
+  "buildDate": "05.12.2026",
+  "description": "Бытовой дневник — локальный дневник бытовых задач с синхронизацией Firebase",
+  "author": "ak3301389",
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "dist:dir": "electron-builder --win --dir",
+    "sync:www": "node sync-www.js",
+    "release": "node release.js",
+    "release:dry": "node release.js --dry-run",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/cli": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "ru.homediary.app",
+    "productName": "HomeDiary",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "style.css",
+      "app.js",
+      "auth-ui.js",
+      "firebase-sync.js",
+      "firebase-config.js",
+      "sw.js",
+      "main.js",
+      "vendor/**/*",
+      "icon.*",
+      "*.mp3",
+      "manifest.json",
+      "!node_modules/@capacitor/**",
+      "!android/**",
+      "!www/**",
+      "!dist/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "HomeDiary-Setup.exe",
+      "include": "build/installer.nsh"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ak3301389",
+        "repo": "homediary"
+      }
+    ]
+  }
+}

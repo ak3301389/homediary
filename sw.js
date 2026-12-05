@@ -1,4 +1,4 @@
-﻿const CACHE = 'home-tasks-1796245036295';
+﻿const CACHE = 'home-diary-v1.0.0';
 const ASSETS = [
   "./",
   "./index.html",
