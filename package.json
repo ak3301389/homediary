@@ -1,6 +1,6 @@
 {
   "name": "home-diary",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "buildDate": "05.12.2026",
   "description": "Бытовой дневник — локальный дневник бытовых задач с синхронизацией Firebase",
   "author": "ak3301389",
